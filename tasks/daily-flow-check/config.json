@@ -2,16 +2,28 @@
   "task_id": "daily-flow-check",
   "name": "每日人流量上报缺班检查",
   "script": "check.py",
-  "data_source": {
-    "type": "tencent_smartsheet",
-    "file_id": "YGfIoaXGPChd",
-    "sheet_id": "ss_97k34m",
-    "field_titles": ["日期（必填）", "班次（必填）", "人数（必填）"],
-    "sort": [{ "field_title": "提交时间（自动）", "desc": true }],
-    "limit": 100,
-    "offset": 0,
-    "fallback_search_key": "人数上报",
-    "fallback_file_types": ["smartsheet"]
+  "schedule": "每天 21:30",
+  "cron": "0 30 21 * * *",
+  "output": "通知类：纯文本块，整块复制发工作群；发邮件",
+  "data_sources": {
+    "flow": {
+      "type": "tencent_smartsheet",
+      "file_id": "YGfIoaXGPChd",
+      "sheet_id": "ss_97k34m",
+      "field_titles": ["日期（必填）", "班次（必填）", "人数（必填）"],
+      "sort": [{ "field_title": "提交时间（自动）", "desc": true }],
+      "fetch_all": false,
+      "limit": 100,
+      "note": "检查当天+前一天，取最近100条足够；按提交时间倒序",
+      "fallback_search_key": "人数上报",
+      "fallback_file_types": ["smartsheet"]
+    },
+    "duty": {
+      "type": "tencent_sheet_csv",
+      "file_id": "YNqggWSsDnly",
+      "sheets": ["000001", "t92mwl"],
+      "note": "当前排班 + 26历史排班表，用于把缺班点名到人；只读这两个工作表"
+    }
   },
   "env": {
     "SENDER": "1746335040@qq.com",
@@ -21,10 +33,11 @@
     "SENDER_NAME": "人流量上报缺班检查"
   },
   "rules": {
-    "shifts": ["2", "3", "4 午间", "5", "6", "7 晚间"],
-    "saturday_exempt": "4 午间",
+    "shifts": ["2", "3", "4", "5", "6", "7"],
+    "saturday_exempt": "4",
     "tz": "Asia/Shanghai",
     "check_days": ["today", "yesterday"],
-    "send_only_if_missing": true
+    "notify_unstaffed": true,
+    "note": "排班无人且未报人数 → 写『无人 缺少人数』提醒知情"
   }
 }

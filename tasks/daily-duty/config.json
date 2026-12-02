@@ -1,28 +1,29 @@
 {
   "task_id": "daily-duty",
-  "name": "每日推送次日值班人员（待配置）",
+  "name": "次日值班提醒",
   "script": "duty.py",
-  "status": "skeleton",
-  "data_source": {
-    "type": "tencent_smartsheet",
-    "file_id": "<填收集表 file_id>",
-    "sheet_id": "<填 sheet_id>",
-    "field_titles": [],
-    "sort": [],
-    "limit": 100,
-    "offset": 0,
-    "fallback_search_key": "<搜索关键字>",
-    "fallback_file_types": ["smartsheet"]
+  "schedule": "每天 22:00",
+  "cron": "0 0 22 * * *",
+  "output": "通知类：纯文本块，整块复制发工作群；发邮件",
+  "data_sources": {
+    "duty": {
+      "type": "tencent_sheet_csv",
+      "file_id": "YNqggWSsDnly",
+      "sheets": ["000001", "t92mwl"],
+      "note": "排班表；次日若在历史周需读 t92mwl。只读这两个工作表"
+    }
   },
   "env": {
     "SENDER": "1746335040@qq.com",
     "RECEIVER": "1746335040@qq.com",
     "SMTP_HOST": "smtp.qq.com",
-    "SMTP_PORT": "465"
+    "SMTP_PORT": "465",
+    "SENDER_NAME": "次日值班提醒"
   },
   "rules": {
     "tz": "Asia/Shanghai",
     "target": "next_day",
-    "subject": "【次日值班提醒】"
+    "skip_unstaffed": true,
+    "note": "无人值班的班次直接略过，不写空"
   }
 }

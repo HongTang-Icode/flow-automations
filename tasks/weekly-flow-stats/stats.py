@@ -1,21 +1,62 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""骨架：每周人流量统计。待填数据源与规则后实现。"""
+"""任务3：每周一统计上周（周一~周日）的工资与人流量，发邮件（Excel 友好表格）。
+工资取排班表，人流量取上报表，两套数据源独立。日均<130 带警告。
+"""
 import sys, os, json
+from datetime import datetime, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+from common import core
+from common.mailer import send_mail
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json"), "r", encoding="utf-8"))
+ENV = CFG["env"]
+THRESHOLD = CFG["rules"].get("daily_avg_threshold", 130)
+AVG_BASIS = CFG["rules"].get("avg_basis", "calendar")  # calendar=按自然日 / data=按有数据天
 
 
 def main():
-    if CFG.get("status") == "skeleton":
-        print("【待配置】weekly-flow-stats：请在 config.json 填入数据源与统计规则，并实现 stats.py。")
-        return
-    # TODO: 按周聚合人数 → 生成统计表 → 发邮件
-    print("weekly-flow-stats 尚未实现业务逻辑。")
+    if len(sys.argv) < 2:
+        print("用法: stats.py <input.json>", file=sys.stderr); sys.exit(2)
+    records, duty_csvs = core.load_input(sys.argv[1])
+    flow = core.parse_flow(records)
+    weeks = core.parse_duty_csvs(duty_csvs)
+
+    today = datetime.now(core.TZ8).date()
+    last_monday = today - timedelta(days=today.weekday() + 7)
+    last_sunday = last_monday + timedelta(days=6)
+
+    # 工资
+    rows, yw, ym = core.salary_for_range(weeks, last_monday, last_sunday)
+    sal_table, grand = core.salary_table_html(rows)
+
+    # 人流量
+    flows = core.flow_range(flow, last_monday, last_sunday)
+    flow_table = core.flow_table_html(flows)
+    total = sum(f["total"] for f in flows)
+    ndays = 7 if AVG_BASIS == "calendar" else sum(1 for f in flows if f["has"])
+    avg = total / ndays if ndays else 0
+
+    parts = [core.h2("一、工资汇总（按人，金额降序）"), sal_table,
+             core.note("计费：②③⑤⑥=12元、④⑦=15元；周六无④。工资合计 %d 元，%d 人。" % (grand, len(rows))),
+             core.h2("二、人流量统计（按时段）"), flow_table,
+             core.note("本周总人数 %d，日均 %.1f 人（%s）。" % (total, avg, "按7个自然日" if AVG_BASIS == "calendar" else "按有数据天"))]
+    if avg < THRESHOLD:
+        parts.append(core.warn("本周日均 %.1f 人，低于 %d 人阈值。" % (avg, THRESHOLD)))
+    parts.append(core.h2("三、岳-标记统计（岳为单独的人，不计工资）"))
+    parts.append(core.note(core.yue_text(yw, ym)))
+
+    title = "%s~%s 周报" % (last_monday.strftime("%m.%d"), last_sunday.strftime("%m.%d"))
+    html = core.report_doc(title, parts)
+    subject = "%s · 工资%d元 · 日均%.1f人" % (title, grand, avg)
+    plain = "%s\n工资合计%d元（%d人）\n总人数%d，日均%.1f人\n岳-：%s" % (
+        title, grand, len(rows), total, avg, core.yue_text(yw, ym))
+    send_mail(subject, html, plain, ENV, ENV["SENDER_NAME"])
+    print("已发送邮件")
+    print("主题：" + subject)
 
 
 if __name__ == "__main__":

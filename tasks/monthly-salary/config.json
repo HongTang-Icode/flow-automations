@@ -1,28 +1,40 @@
 {
   "task_id": "monthly-salary",
-  "name": "每月工资统计（待配置）",
+  "name": "月人流量与工资统计",
   "script": "salary.py",
-  "status": "skeleton",
-  "data_source": {
-    "type": "tencent_smartsheet",
-    "file_id": "<填收集表 file_id>",
-    "sheet_id": "<填 sheet_id>",
-    "field_titles": [],
-    "sort": [],
-    "limit": 100,
-    "offset": 0,
-    "fallback_search_key": "<搜索关键字>",
-    "fallback_file_types": ["smartsheet"]
+  "schedule": "每月 1 号 07:00",
+  "cron": "0 0 7 1 * *",
+  "output": "报表类：Excel 友好表格，框选复制保格式；发邮件",
+  "data_sources": {
+    "flow": {
+      "type": "tencent_smartsheet",
+      "file_id": "YGfIoaXGPChd",
+      "sheet_id": "ss_97k34m",
+      "field_titles": ["日期（必填）", "班次（必填）", "人数（必填）"],
+      "sort": [{ "field_title": "提交时间（自动）", "desc": true }],
+      "fetch_all": true,
+      "note": "统计上月整月，必须翻页取全量（月约180条）",
+      "fallback_search_key": "人数上报",
+      "fallback_file_types": ["smartsheet"]
+    },
+    "duty": {
+      "type": "tencent_sheet_csv",
+      "file_id": "YNqggWSsDnly",
+      "sheets": ["000001", "t92mwl"],
+      "note": "工资取排班表，只读这两个工作表"
+    }
   },
   "env": {
     "SENDER": "1746335040@qq.com",
     "RECEIVER": "1746335040@qq.com",
     "SMTP_HOST": "smtp.qq.com",
-    "SMTP_PORT": "465"
+    "SMTP_PORT": "465",
+    "SENDER_NAME": "月人流量与工资统计"
   },
   "rules": {
     "tz": "Asia/Shanghai",
     "period": "last_month",
-    "subject": "【每月工资统计】"
+    "daily_avg_threshold": 130,
+    "note": "人流量横向长表（时段为行、日期为列）；岳-按周分解+月合计不计工资"
   }
 }

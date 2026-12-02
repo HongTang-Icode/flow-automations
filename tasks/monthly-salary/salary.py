@@ -1,21 +1,68 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""骨架：每月工资统计。待填数据源与规则后实现。"""
-import sys, os, json
+"""任务4：每月1号统计上月工资与人流量，发邮件（Excel 友好表格）。
+人流量为"时段为行、日期为列"的横向长表；岳-按周分解+月合计，不计工资。
+日均<130 带警告。
+"""
+import sys, os, json, calendar
+from datetime import datetime, date
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+from common import core
+from common.mailer import send_mail
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json"), "r", encoding="utf-8"))
+ENV = CFG["env"]
+THRESHOLD = CFG["rules"].get("daily_avg_threshold", 130)
 
 
 def main():
-    if CFG.get("status") == "skeleton":
-        print("【待配置】monthly-salary：请在 config.json 填入数据源与工资计算规则，并实现 salary.py。")
-        return
-    # TODO: 按月汇总 → 计算工资 → 发邮件
-    print("monthly-salary 尚未实现业务逻辑。")
+    if len(sys.argv) < 2:
+        print("用法: salary.py <input.json>", file=sys.stderr); sys.exit(2)
+    records, duty_csvs = core.load_input(sys.argv[1])
+    flow = core.parse_flow(records)
+    weeks = core.parse_duty_csvs(duty_csvs)
+
+    today = datetime.now(core.TZ8).date()
+    if today.month == 1:
+        y, m = today.year - 1, 12
+    else:
+        y, m = today.year, today.month - 1
+    start, end = date(y, m, 1), date(y, m, calendar.monthrange(y, m)[1])
+    dim = calendar.monthrange(y, m)[1]
+
+    # 工资
+    rows, yw, ym = core.salary_for_range(weeks, start, end)
+    sal_table, grand = core.salary_table_html(rows)
+
+    # 人流量
+    flows = core.flow_range(flow, start, end)
+    flow_table = core.flow_table_html(flows)
+    total = sum(f["total"] for f in flows)
+    ndata = sum(1 for f in flows if f["has"])
+    avg_all = total / dim
+    avg_data = total / ndata if ndata else 0
+
+    parts = [core.h2("一、工资汇总（按人，金额降序）"), sal_table,
+             core.note("计费：②③⑤⑥=12元、④⑦=15元；周六无④。工资合计 %d 元，%d 人。" % (grand, len(rows))),
+             core.h2("二、人流量统计（按时段）"), flow_table,
+             core.note("本月总人数 %d，有数据 %d 天 / 自然日 %d 天；日均(按自然日) %.1f 人，日均(按有数据天) %.1f 人。" % (
+                 total, ndata, dim, avg_all, avg_data))]
+    if avg_all < THRESHOLD:
+        parts.append(core.warn("本月日均 %.1f 人，低于 %d 人阈值。" % (avg_all, THRESHOLD)))
+    parts.append(core.h2("三、岳-标记统计（岳为单独的人，不计工资）"))
+    parts.append(core.note(core.yue_text(yw, ym)))
+
+    title = "%d月月报" % m
+    html = core.report_doc(title, parts)
+    subject = "%s · 工资%d元 · 日均%.1f人" % (title, grand, avg_all)
+    plain = "%s\n工资合计%d元（%d人）\n总人数%d，日均(自然日)%.1f人\n岳-：%s" % (
+        title, grand, len(rows), total, avg_all, core.yue_text(yw, ym))
+    send_mail(subject, html, plain, ENV, ENV["SENDER_NAME"])
+    print("已发送邮件")
+    print("主题：" + subject)
 
 
 if __name__ == "__main__":
