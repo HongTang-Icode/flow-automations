@@ -1,0 +1,30 @@
+{
+  "task_id": "daily-flow-check",
+  "name": "每日人流量上报缺班检查",
+  "script": "check.py",
+  "data_source": {
+    "type": "tencent_smartsheet",
+    "file_id": "YGfIoaXGPChd",
+    "sheet_id": "ss_97k34m",
+    "field_titles": ["日期（必填）", "班次（必填）", "人数（必填）"],
+    "sort": [{ "field_title": "提交时间（自动）", "desc": true }],
+    "limit": 100,
+    "offset": 0,
+    "fallback_search_key": "人数上报",
+    "fallback_file_types": ["smartsheet"]
+  },
+  "env": {
+    "SENDER": "1746335040@qq.com",
+    "RECEIVER": "1746335040@qq.com",
+    "SMTP_HOST": "smtp.qq.com",
+    "SMTP_PORT": "465",
+    "SENDER_NAME": "人流量上报缺班检查"
+  },
+  "rules": {
+    "shifts": ["2", "3", "4 午间", "5", "6", "7 晚间"],
+    "saturday_exempt": "4 午间",
+    "tz": "Asia/Shanghai",
+    "check_days": ["today", "yesterday"],
+    "send_only_if_missing": true
+  }
+}

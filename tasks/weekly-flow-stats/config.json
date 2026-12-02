@@ -1,0 +1,28 @@
+{
+  "task_id": "weekly-flow-stats",
+  "name": "每周人流量统计（待配置）",
+  "script": "stats.py",
+  "status": "skeleton",
+  "data_source": {
+    "type": "tencent_smartsheet",
+    "file_id": "<填收集表 file_id>",
+    "sheet_id": "<填 sheet_id>",
+    "field_titles": [],
+    "sort": [],
+    "limit": 100,
+    "offset": 0,
+    "fallback_search_key": "<搜索关键字>",
+    "fallback_file_types": ["smartsheet"]
+  },
+  "env": {
+    "SENDER": "1746335040@qq.com",
+    "RECEIVER": "1746335040@qq.com",
+    "SMTP_HOST": "smtp.qq.com",
+    "SMTP_PORT": "465"
+  },
+  "rules": {
+    "tz": "Asia/Shanghai",
+    "period": "last_week",
+    "subject": "【每周人流量统计】"
+  }
+}
