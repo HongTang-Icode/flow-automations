@@ -30,7 +30,7 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 
 > `common/` 约定：只放跨任务复用的代码。全局通用能力（发邮件等）直接平铺；`duty_core.py` 只服务工单域 4 个任务，`course.py` 只服务课程域任务。新增其他领域模块平级放进来、在注释里标清领域，不要塞进别人的文件。
 >
-> **课表任务**（`course-*`）：`common/course.py` 走超星公开接口 `getOtherLessons`（无需鉴权），uuid 在 `common/course_sources.json`，每学期换 uuid 只改这一处。接口 `realCurrentWeek` 不可信，模块按 `firstWeekDate` 自算教学周。详细度由 `config.json` 的 `render.plan` 按「距基准日天数」决定（0=时间+地点、1=课程名、2=节数），`base_offset` 决定基准是今天还是明天，不绑定具体日期。`common/mailer.py` 的 `codeblock` 是两类任务共用的正文封装。
+> **课表任务**（`course-*`）：`common/course.py` 走超星公开接口 `getOtherLessons`（无需鉴权），uuid 在 `common/course_sources.json`，每学期换 uuid 只改这一处。接口 `realCurrentWeek` 不可信，模块按 `firstWeekDate` 自算教学周。详细度由 `config.json` 的 `render.plan` 按「距基准日天数」决定（0=时间+地点、1=课程名、2=节数），`base_offset` 决定基准是今天还是明天，不绑定具体日期。「一起上课」严格判定为**两人同日 + 节次重叠 + 地点相同 + 周次有交集**，不同教室的同时有课不算。实测当前两份课表整学期 0 节同地点共课，输出为「无同地点共课」。共同空闲按节次时段算。`common/mailer.py` 的 `codeblock` 是两类任务共用的正文封装。
 >
 > 课表任务**不需要 MCP 拉数据**（脚本自己请求公开接口），定时任务提示词更短：clone 仓库 → `export MAIL_PASSWORD` → `python3 tasks/<task_id>/remind.py` → 汇报输出。无课的日子写「今日/明日/后日无课」。
 
@@ -43,7 +43,7 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 | `weekly-flow-stats` | 上周工资 + 人流量，日均<130 警告 | 每周一 07:00 | `0 0 7 * * 1` | Excel 友好表格 + 邮件 |
 | `monthly-salary` | 上月工资 + 人流量，日均<130 警告 | 每月 1 号 07:00 | `0 0 7 1 * *` | Excel 友好表格 + 邮件 |
 | `course-70k` | 70k 单人课表 | 每天 07:30 | `0 30 7 * * *` | 今日带时间 / 明日课程名 / 后日节数 + 邮件 |
-| `course-shared` | 两人课表对比 + 同时有课/共同空闲 | 每天 22:30 | `0 30 22 * * *` | 明日详细分级 + 时段对比 + 邮件 |
+| `course-shared` | 两人课表对比 + 同地点共课/共同空闲 | 每天 22:30 | `0 30 22 * * *` | 明日详细分级 + 时段对比 + 邮件 |
 
 ## 数据源（两套，各自独立，不可混用）
 

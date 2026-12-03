@@ -203,8 +203,44 @@ def render_day(day, today, by_name, level, show_time=True):
     return lines
 
 
+def _norm_loc(loc):
+    """地点归一化：去 @、空格、统一大小写，避免 16#205d 与 @16#205D 漏判。"""
+    return (loc or "").replace("@", "").replace(" ", "").strip().upper()
+
+
+def same_class(day, by_name, courses_by_name):
+    """真·一起上课：两人同日、节次重叠、地点相同、周次有交集。
+
+    返回 [{时段, 地点, 课程:[{人,课名}]}]；不同教室的同时有课不算。
+    """
+    names = list(by_name.keys())
+    if len(names) < 2:
+        return []
+    out = []
+    for x in by_name[names[0]]:
+        for y in by_name[names[1]]:
+            if x["weekday"] != y["weekday"]:
+                continue
+            if x["start_period"] > y["end_period"] or y["start_period"] > x["end_period"]:
+                continue
+            if not _norm_loc(x["location"]) or _norm_loc(x["location"]) != _norm_loc(y["location"]):
+                continue
+            weeks = sorted(set(x["weeks"]) & set(y["weeks"]))
+            if not weeks:
+                continue
+            out.append({
+                "slots": "%d-%d节" % (max(x["start_period"], y["start_period"]),
+                                     min(x["end_period"], y["end_period"])),
+                "location": x["location"],
+                "weeks": weeks,
+                "courses": [{"name": n, "course": l["name"]}
+                            for n, l in ((names[0], x), (names[1], y))],
+            })
+    return out
+
+
 def shared_slots(day, by_name, courses_by_name):
-    """两人时段对比：同时有课 / 共同空闲 / 一方有课（仅第一个来源有 slots 时也能算）。"""
+    """两人时段对比：共同空闲 + 同地点一起上课。"""
     names = list(by_name.keys())
     if len(names) < 2:
         return []
@@ -213,23 +249,22 @@ def shared_slots(day, by_name, courses_by_name):
         if courses_by_name.get(n, {}).get("slots"):
             slots = courses_by_name[n]["slots"]
             break
-    if not slots:
-        return []
-    both, free, one = [], [], []
-    for label, s, e in slots:
-        has = {n: any(l["start_period"] <= e and l["end_period"] >= s
-                      for l in by_name[n]) for n in names}
-        if all(has.values()):
-            both.append(label)
-        elif not any(has.values()):
-            free.append(label)
-        else:
-            one.append("%s(%s)" % (label, "/".join(n for n in names if has[n])))
+    free = []
+    if slots:
+        for label, s, e in slots:
+            has = {n: any(l["start_period"] <= e and l["end_period"] >= s
+                          for l in by_name[n]) for n in names}
+            if not any(has.values()):
+                free.append(label)
     out = []
-    if both:
-        out.append("同时有课：" + "、".join(both))
+    same = same_class(day, by_name, courses_by_name)
+    if same:
+        for s in same:
+            out.append("一起上课：%s %s（%s）" %
+                       (s["slots"], s["location"],
+                        " / ".join("%s:%s" % (c["name"], c["course"]) for c in s["courses"])))
+    else:
+        out.append("无同地点共课")
     if free:
         out.append("共同空闲：" + "、".join(free))
-    if one:
-        out.append("一方有课：" + "、".join(one))
     return out
