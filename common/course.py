@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""课程域数据源：超星课表接口拉取 + 标准化。
+只做「uuid + 日期范围 -> 标准课程列表」，不含提醒/邮件逻辑。
+接口公开无需鉴权；curriculumUuid 写在 config，不算 Secret。
+注意：接口自带 realCurrentWeek 可能远超 maxWeek（学期已结束），
+本模块一律按 firstWeekDate + 真实日期算教学周，不信该字段。
+"""
+import json
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+
+API = "https://kb.chaoxing.com/curriculum/getOtherLessons"
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+TZ8 = timezone(timedelta(hours=8))
+
+
+class CourseSourceError(Exception):
+    """数据源异常：拉取失败/返回异常/关键字段缺失/课程列表为空。
+    提醒层必须显式报错，不要静默拿旧数据兜底。"""
+
+
+def fetch(uuid, timeout=20):
+    """按 curriculumUuid 拉原始 data 段；urllib 默认 UA 会被 403，必须带 UA。"""
+    url = API + "?curriculumUuid=" + urllib.parse.quote(uuid)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.loads(r.read().decode("utf-8"))
+    except Exception as e:
+        raise CourseSourceError("请求失败 %s: %s" % (uuid, e))
+    if d.get("result") != 1 or not isinstance(d.get("data"), dict):
+        raise CourseSourceError("返回异常 %s: result=%s msg=%s" %
+                                (uuid, d.get("result"), d.get("msg")))
+    return d["data"]
+
+
+def _time_of(configs, begin, length):
+    """节次 -> (开始, 结束)。configs 是 ["08:00-08:45", ...]，下标从 0 起。"""
+    s, e = begin - 1, begin + length - 2
+    if s < 0 or e >= len(configs):
+        raise CourseSourceError("节次越界: begin=%s length=%s，时间配置共 %d 节" %
+                                (begin, length, len(configs)))
+    return configs[s].split("-")[0], configs[e].split("-")[1]
+
+
+def parse(data):
+    """原始 data -> 标准化课表 {uuid, 学期元信息, lessons:[...]}。"""
+    c = data.get("curriculum") or {}
+    configs = c.get("lessonTimeConfigArray") or []
+    fw = c.get("firstWeekDate")
+    first_week = (datetime.fromtimestamp(fw / 1000.0, TZ8).date()
+                  if isinstance(fw, (int, float)) else None)
+    raw = data.get("lessonArray")
+    if not isinstance(raw, list) or not raw:
+        raise CourseSourceError("课程列表为空或缺失，拒绝返回空课表")
+    lessons = []
+    for x in raw:
+        try:
+            name = x["name"]
+            dow = int(x["dayOfWeek"])
+            begin = int(x["beginNumber"])
+            length = int(x["length"])
+            weeks = sorted({int(w) for w in str(x["weeks"]).split(",") if w.strip()})
+            start, end = _time_of(configs, begin, length)
+        except (KeyError, ValueError, TypeError) as e:
+            raise CourseSourceError("课程字段异常(%s): %s" % (x.get("name"), e))
+        lessons.append({
+            "name": name,
+            "teacher": x.get("teacherName") or "",
+            "location": x.get("location") or "",
+            "weekday": dow,                 # 1=周一 ... 7=周日
+            "start": start, "end": end,
+            "start_period": begin, "end_period": begin + length - 1,
+            "weeks": weeks,
+        })
+    lessons.sort(key=lambda l: (l["weekday"], l["start"]))
+    return {
+        "uuid": c.get("uuid"),
+        "school_year": c.get("schoolYear"),
+        "semester": c.get("semester"),
+        "first_week": first_week,
+        "max_week": c.get("maxWeek"),
+        "real_current_week": c.get("realCurrentWeek"),
+        "lessons": lessons,
+    }
+
+
+def load(uuid):
+    """便捷入口：uuid -> 标准课表。"""
+    return parse(fetch(uuid))
+
+
+def week_of(day, course):
+    """真实日期对应的教学周；早于开学或超过 maxWeek 返回 None。"""
+    first = course.get("first_week")
+    if not first or day < first:
+        return None
+    n = (day - first).days // 7 + 1
+    if course.get("max_week") and n > course["max_week"]:
+        return None
+    return n
+
+
+def lessons_for_date(day, course):
+    """某天的课程列表（按开始时间排序）。"""
+    w = week_of(day, course)
+    if w is None:
+        return []
+    return [dict(l, date=day, week=w)
+            for l in course["lessons"]
+            if l["weekday"] == day.isoweekday() and w in l["weeks"]]
+
+
+def lessons_for_range(start, end, course):
+    """日期区间 -> {date: [课程...]}，含无课的日期。"""
+    out = {}
+    d = start
+    while d <= end:
+        out[d] = lessons_for_date(d, course)
+        d += timedelta(days=1)
+    return out
+
+
+def collect(uuids, start, end):
+    """多课表：逐个拉取，按日期分组。单个失败不影响其余，失败原因写进 errors。
+
+    返回 {"sources": {uuid: 元信息或错误}, "by_date": {date: {uuid: [课程...]}},
+          "errors": {uuid: 原因}}
+    """
+    sources, by_date, errors = {}, {}, {}
+    for uuid in uuids:
+        try:
+            course = load(uuid)
+        except CourseSourceError as e:
+            errors[uuid] = str(e)
+            sources[uuid] = {"error": str(e)}
+            continue
+        sources[uuid] = {
+            "school_year": course["school_year"],
+            "semester": course["semester"],
+            "first_week": course["first_week"].isoformat() if course["first_week"] else None,
+            "lesson_count": len(course["lessons"]),
+        }
+        for d, lessons in lessons_for_range(start, end, course).items():
+            by_date.setdefault(d, {})[uuid] = lessons
+    return {"sources": sources, "by_date": by_date, "errors": errors}
