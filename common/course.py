@@ -248,6 +248,37 @@ def same_class(day, by_name, courses_by_name):
     return out
 
 
+def build_lines(sources, base_offset=0, days=3, plan=None, show_time=True,
+                show_shared=False, today=None):
+    """组装多课表提醒正文行——日报插课表段只需这一行。
+
+    sources: [{"uuid": "...", "name": "显示名"}, ...]
+    返回 (lines, info)：lines 是文本行列表；info 含 today/base/by_date/errors 供标题统计用。
+    不碰邮件、不读 config，调用方自己决定把这些行塞进日报的哪个位置。
+    """
+    today = today or datetime.now(TZ8).date()
+    base = today + timedelta(days=base_offset)
+    window = detail_plan(base, days, plan)
+    uuids = [s["uuid"] for s in sources]
+    names = {s["uuid"]: s["name"] for s in sources}
+
+    got = collect(uuids, window[0][0], window[-1][0])
+    metas = {names[u]: c for u, c in got["_meta"].items()}
+    lines = []
+    for day, level in window:
+        by_name = {names[u]: (None if u in got["errors"]
+                              else got["by_date"].get(day, {}).get(u, [])) for u in uuids}
+        lines += render_day(day, today, by_name, level, show_time)
+        if show_shared and level == LEVEL_FULL and not got["errors"]:
+            shared = shared_slots(day, by_name, metas)
+            if shared:
+                lines.append("  " + "；".join(shared))
+    for u, err in got["errors"].items():
+        lines.append("取数失败原因（%s）：%s" % (names[u], err))
+    return lines, {"today": today, "base": base, "by_date": got["by_date"],
+                   "errors": got["errors"]}
+
+
 def shared_slots(day, by_name, courses_by_name):
     """两人时段对比：共同空闲 + 同地点一起上课（有才输出）。"""
     names = list(by_name.keys())

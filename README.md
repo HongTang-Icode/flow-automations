@@ -32,7 +32,18 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 >
 > 课表任务**不需要 MCP 拉数据**（脚本自己请求公开接口），定时任务提示词更短：clone 仓库 → `export MAIL_PASSWORD` → `python3 tasks/<task_id>/remind.py` → 汇报输出。无课的日子写「今日/明日/后日无课」。
 
-## 任务索引（6 个，均已实装）
+**日报如何复用课表段**：`course.build_lines(sources, base_offset, days, plan, show_time, show_shared)` 是唯一入口，返回 `(行列表, info)`，不碰邮件也不读 config。日报脚本只需：
+
+```python
+from common import course
+sources = [{"uuid": "...", "name": "红糖"}, {"uuid": "...", "name": "70k"}]
+lines, info = course.build_lines(sources, base_offset=1, days=3)  # 晚上发，基准=明日
+# 把 lines 插进日报正文的课表段，和日报其他板块一起发
+```
+
+`tasks/course-shared/remind.py` 就是这条调用的独立示例（自带 config + 发邮件）；但**它不建云端定时任务**，两人对比并入日报。`course-70k` 仍独立每天 07:30 发给 70k。
+
+## 任务索引（6 个入口实装；云端建 5 条定时任务，course-shared 并入日报）
 
 | 任务目录 | 用途 | 触发时间 | cron | 输出 |
 |---|---|---|---|---|
@@ -41,7 +52,7 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 | `weekly-flow-stats` | 上周工资 + 人流量，日均<130 警告 | 每周一 07:00 | `0 0 7 * * 1` | Excel 友好表格 + 邮件 |
 | `monthly-salary` | 上月工资 + 人流量，日均<130 警告 | 每月 1 号 07:00 | `0 0 7 1 * *` | Excel 友好表格 + 邮件 |
 | `course-70k` | 70k 单人课表 | 每天 07:30 | `0 30 7 * * *` | 今日带时间 / 明日课程名 / 后日节数 + 邮件 |
-| `course-shared` | 两人课表对比（共同空闲；同地点共课本学期 0 命中） | 每天 22:30 | `0 30 22 * * *` | 明日详细分级 + 共同空闲 + 邮件 |
+| `course-shared` | 两人课表对比（共同空闲；同地点共课本学期 0 命中）——**不建独立定时任务，作为日报的一段复用** | 无（并入日报） | — | 由日报决定 |
 
 ## 数据源（两套，各自独立，不可混用）
 
@@ -127,7 +138,7 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 | `weekly-flow-stats` | 每周一 07:00 | `0 0 7 * * 1` |
 | `monthly-salary` | 每月 1 号 07:00 | `0 0 7 1 * *` |
 | `course-70k` | 每天 07:30 | `0 30 7 * * *` |
-| `course-shared` | 每天 22:30 | `0 30 22 * * *` |
+| `course-shared` | 无（并入日报，脚本保留但云端不建任务） | — |
 
 ### 创建前必查
 

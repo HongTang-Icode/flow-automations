@@ -2,7 +2,6 @@
 # -*- coding: utf-8 -*-
 """70k 单人课表提醒。数据源与详细度分级都从 config 读，脚本本身不含任何业务常量。"""
 import os, sys, json
-from datetime import datetime, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if ROOT not in sys.path:
@@ -19,27 +18,17 @@ R = CFG["render"]
 
 
 def main():
-    today = datetime.now(course.TZ8).date()
-    base = today + timedelta(days=R["base_offset"])
-    window = course.detail_plan(base, R["days"], {int(k): v for k, v in R["plan"].items()})
-    uuids = [SOURCES[k]["uuid"] for k in CFG["sources"]]
-    names = {SOURCES[k]["uuid"]: SOURCES[k]["name"] for k in CFG["sources"]}
-
-    got = course.collect(uuids, window[0][0], window[-1][0])
-    lines = []
-    for day, level in window:
-        by_name = {names[u]: (None if u in got["errors"]
-                              else got["by_date"].get(day, {}).get(u, [])) for u in uuids}
-        lines += course.render_day(day, today, by_name, level, R["show_time"])
-
-    for u, err in got["errors"].items():
-        lines.append("取数失败原因（%s）：%s" % (names[u], err))
-
+    sources = [SOURCES[k] for k in CFG["sources"]]
+    lines, info = course.build_lines(
+        sources, base_offset=R["base_offset"], days=R["days"],
+        plan={int(k): v for k, v in R["plan"].items()},
+        show_time=R["show_time"])
+    today = info["today"]
     plain = "\n".join(lines)
-    today_n = sum(len(v) for v in got["by_date"].get(today, {}).values())
+    today_n = sum(len(v) for v in info["by_date"].get(today, {}).values())
     subject = "课表 %s · 今日%d节%s" % (
         today.strftime("%m-%d"), today_n,
-        " · 数据源异常" if got["errors"] else "")
+        " · 数据源异常" if info["errors"] else "")
     send_mail(subject, codeblock(plain), plain, ENV, ENV["SENDER_NAME"])
     print(plain)
 
