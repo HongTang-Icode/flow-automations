@@ -132,8 +132,9 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 
 1. **Secret 永不入库**：授权码只放定时任务提示词；仓库只有占位符模板 `secrets.example.json`。
 2. 邮箱地址、file_id、sheet_id 都不算 Secret，可写进 config。
-3. **新增任务**：在 `tasks/` 下建文件夹放 `config.json` + 脚本，更新上方索引表，再建一条定时任务。
-4. **版本管理**：每次改动经确认后 git commit；平时不打包，需要时把整个仓库（含 `.git`）打包交付。`CHANGELOG` 不需要，git log 即历史。
+3. **本地只做测试执行，不建定时任务**（定时由云端 Worker Body 设定）：仓库根目录 `secrets.local.json` 放本地测试用的授权码，已在 `.gitignore` 中忽略；跑脚本前用 `export MAIL_PASSWORD=$(python3 -c 'import json;print(json.load(open("secrets.local.json"))["MAIL_PASSWORD"])')` 导出。云端定时任务仍从提示词注入 Secret，不读这个文件。
+4. **新增任务**：在 `tasks/` 下建文件夹放 `config.json` + 脚本，更新上方索引表，再在云端建一条定时任务。
+5. **版本管理**：每次改动经确认后 git commit；平时不打包，需要时把整个仓库（含 `.git`）打包交付。`CHANGELOG` 不需要，git log 即历史。
 
 ## 关于 push 权限
 
