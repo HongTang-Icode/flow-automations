@@ -8,6 +8,14 @@ from email.header import Header
 from email.utils import formataddr
 
 
+def codeblock(text):
+    """通知类邮件正文：一个 pre 代码块，全选即可整块复制。"""
+    return ('<div style="font-family:Arial,sans-serif;font-size:14px;">'
+            '<pre style="background:#f5f5f5;border:1px solid #ddd;padding:14px;border-radius:6px;'
+            'font-family:Consolas,Monaco,monospace;font-size:14px;line-height:1.9;'
+            'white-space:pre-wrap;margin:0;">' + text + '</pre></div>')
+
+
 def send_mail(subject, html, plain, env, sender_name, timeout=20):
     """env: dict，至少含 SENDER / RECEIVER / SMTP_HOST / SMTP_PORT；授权码从 MAIL_PASSWORD 环境变量读。
     sender_name: 发件人显示名（任务简述），Subject 由调用方传结果摘要。"""

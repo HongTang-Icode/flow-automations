@@ -77,6 +77,11 @@ def parse(data):
             "weeks": weeks,
         })
     lessons.sort(key=lambda l: (l["weekday"], l["start"]))
+    # 把 10 个节次配置两两并成 5 个时段，供两人空闲/同忙对比用
+    slots = []
+    for i in range(0, len(configs) - 1, 2):
+        slots.append(("%s-%s" % (configs[i].split("-")[0], configs[i + 1].split("-")[1]),
+                      i + 1, i + 2))
     return {
         "uuid": c.get("uuid"),
         "school_year": c.get("schoolYear"),
@@ -85,6 +90,7 @@ def parse(data):
         "max_week": c.get("maxWeek"),
         "real_current_week": c.get("realCurrentWeek"),
         "lessons": lessons,
+        "slots": slots,
     }
 
 
@@ -130,7 +136,7 @@ def collect(uuids, start, end):
     返回 {"sources": {uuid: 元信息或错误}, "by_date": {date: {uuid: [课程...]}},
           "errors": {uuid: 原因}}
     """
-    sources, by_date, errors = {}, {}, {}
+    sources, by_date, errors, meta = {}, {}, {}, {}
     for uuid in uuids:
         try:
             course = load(uuid)
@@ -144,6 +150,86 @@ def collect(uuids, start, end):
             "first_week": course["first_week"].isoformat() if course["first_week"] else None,
             "lesson_count": len(course["lessons"]),
         }
+        meta[uuid] = course
         for d, lessons in lessons_for_range(start, end, course).items():
             by_date.setdefault(d, {})[uuid] = lessons
-    return {"sources": sources, "by_date": by_date, "errors": errors}
+    return {"sources": sources, "by_date": by_date, "errors": errors, "_meta": meta}
+
+
+# ==================== 渲染层：按距离决定详细度 ====================
+# 详细度由「距基准日天数」决定，不绑定某个具体日期——
+# 早上发：0=带时间详情，1=只课程名，2=只节数；晚上发把基准日设为明天即可。
+LEVEL_FULL = "full"      # 时间 + 课名 + 地点
+LEVEL_NAMES = "names"    # 只有课程名
+LEVEL_COUNT = "count"    # 只有节数
+DEFAULT_PLAN = {0: LEVEL_FULL, 1: LEVEL_NAMES, 2: LEVEL_COUNT}
+WEEKCN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+
+def detail_plan(base_day, days=3, plan=None):
+    """base_day 起连续 days 天 -> [(date, level)]。plan 覆盖默认分级。"""
+    p = dict(DEFAULT_PLAN)
+    p.update(plan or {})
+    return [(base_day + timedelta(days=i), p.get(i, LEVEL_COUNT)) for i in range(days)]
+
+
+def _label(day, base_day):
+    n = (day - base_day).days
+    return {0: "今日", 1: "明日", 2: "后日"}.get(n, day.strftime("%m-%d"))
+
+
+def render_day(day, today, by_name, level, show_time=True):
+    """渲染一天。by_name: {显示名: [课程...]}；today 是真实今天，用于今日/明日标签。"""
+    label = _label(day, today)
+    head = "%s(%s)" % (label, WEEKCN[day.weekday()])
+    if not any(by_name.values()):
+        return ["%s无课" % label]
+    if level == LEVEL_COUNT:
+        parts = ["%s %d节" % (n, len(ls)) if ls else "%s 无课" % n
+                 for n, ls in by_name.items()]
+        return ["%s：%s" % (head, " / ".join(parts))]
+    lines = [head]
+    for name, lessons in by_name.items():
+        if not lessons:
+            lines.append("  %s 无课" % name)
+        elif level == LEVEL_NAMES:
+            lines.append("  %s：%s" % (name, "、".join(l["name"] for l in lessons)))
+        else:
+            lines.append("  %s %d节" % (name, len(lessons)))
+            for l in lessons:
+                lines.append("    %s-%s  %s%s" %
+                             (l["start"], l["end"], l["name"],
+                              ("  @" + l["location"]) if show_time and l["location"] else ""))
+    return lines
+
+
+def shared_slots(day, by_name, courses_by_name):
+    """两人时段对比：同时有课 / 共同空闲 / 一方有课（仅第一个来源有 slots 时也能算）。"""
+    names = list(by_name.keys())
+    if len(names) < 2:
+        return []
+    slots = None
+    for n in names:
+        if courses_by_name.get(n, {}).get("slots"):
+            slots = courses_by_name[n]["slots"]
+            break
+    if not slots:
+        return []
+    both, free, one = [], [], []
+    for label, s, e in slots:
+        has = {n: any(l["start_period"] <= e and l["end_period"] >= s
+                      for l in by_name[n]) for n in names}
+        if all(has.values()):
+            both.append(label)
+        elif not any(has.values()):
+            free.append(label)
+        else:
+            one.append("%s(%s)" % (label, "/".join(n for n in names if has[n])))
+    out = []
+    if both:
+        out.append("同时有课：" + "、".join(both))
+    if free:
+        out.append("共同空闲：" + "、".join(free))
+    if one:
+        out.append("一方有课：" + "、".join(one))
+    return out

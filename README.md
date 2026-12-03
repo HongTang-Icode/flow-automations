@@ -11,7 +11,8 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 ├── common/
 │   ├── mailer.py                 # 跨域通用：发邮件封装（从环境变量读 Secret，统一 Sender/Subject）
 │   ├── duty_core.py              # 工单域共享：人流量/排班/工资解析 + 邮件正文渲染
-│   └── course.py                 # 课程域共享：超星课表拉取 + 标准化（uuid + 日期范围 -> 课程列表）
+│   ├── course.py                 # 课程域共享：超星拉取 + 标准化 + 按距离分级渲染
+│   └── course_sources.json       # 课表 uuid + 显示名（每学期只改这里）
 ├── secrets.example.json          # Secret 占位符模板（真实值永不入库）
 ├── tests/
 │   └── sample_records.json       # 测试用记录样本
@@ -22,14 +23,18 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
     │   └── README.md             # 人读：这个任务做什么
     ├── daily-duty/               # 次日值班提醒
     ├── weekly-flow-stats/        # 周人流量与工资统计
-    └── monthly-salary/           # 月人流量与工资统计
+    ├── monthly-salary/           # 月人流量与工资统计
+    ├── course-70k/               # 70k 单人课表（早发：今日详细/明日课程名/后日节数）
+    └── course-shared/            # 两人课表对比（晚发：明日详细 + 同时有课/共同空闲）
 ```
 
 > `common/` 约定：只放跨任务复用的代码。全局通用能力（发邮件等）直接平铺；`duty_core.py` 只服务工单域 4 个任务，`course.py` 只服务课程域任务。新增其他领域模块平级放进来、在注释里标清领域，不要塞进别人的文件。
 >
-> `common/course.py` 用超星公开接口 `getOtherLessons`（无需鉴权），配置里列 `curriculumUuid` 即可；接口 `realCurrentWeek` 不可信，模块按 `firstWeekDate` 自算教学周。提醒/对比逻辑写在 `tasks/`，模块只返回标准课程列表。
+> **课表任务**（`course-*`）：`common/course.py` 走超星公开接口 `getOtherLessons`（无需鉴权），uuid 在 `common/course_sources.json`，每学期换 uuid 只改这一处。接口 `realCurrentWeek` 不可信，模块按 `firstWeekDate` 自算教学周。详细度由 `config.json` 的 `render.plan` 按「距基准日天数」决定（0=时间+地点、1=课程名、2=节数），`base_offset` 决定基准是今天还是明天，不绑定具体日期。`common/mailer.py` 的 `codeblock` 是两类任务共用的正文封装。
+>
+> 课表任务**不需要 MCP 拉数据**（脚本自己请求公开接口），定时任务提示词更短：clone 仓库 → `export MAIL_PASSWORD` → `python3 tasks/<task_id>/remind.py` → 汇报输出。无课的日子写「今日/明日/后日无课」。
 
-## 任务索引（4 个，均已实装）
+## 任务索引（6 个，均已实装）
 
 | 任务目录 | 用途 | 触发时间 | cron | 输出 |
 |---|---|---|---|---|
@@ -37,6 +42,8 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 | `daily-duty` | 次日值班人员，无人班次略过 | 每天 22:00 | `0 0 22 * * *` | 纯文本块（复制发群）+ 邮件 |
 | `weekly-flow-stats` | 上周工资 + 人流量，日均<130 警告 | 每周一 07:00 | `0 0 7 * * 1` | Excel 友好表格 + 邮件 |
 | `monthly-salary` | 上月工资 + 人流量，日均<130 警告 | 每月 1 号 07:00 | `0 0 7 1 * *` | Excel 友好表格 + 邮件 |
+| `course-70k` | 70k 单人课表 | 每天 07:30 | `0 30 7 * * *` | 今日带时间 / 明日课程名 / 后日节数 + 邮件 |
+| `course-shared` | 两人课表对比 + 同时有课/共同空闲 | 每天 22:30 | `0 30 22 * * *` | 明日详细分级 + 时段对比 + 邮件 |
 
 ## 数据源（两套，各自独立，不可混用）
 
@@ -72,6 +79,18 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 6. 把脚本输出用中文简要汇报到当前会话；任一步失败就如实报错，不要编造数据。
 ```
 
+### 课表任务提示词模板（`course-*`）
+
+课表脚本自己请求公开接口，不需要腾讯文档 MCP、不需要 `/tmp/input.json`：
+
+```
+【定时任务：<task_id>】全新会话执行，严格按步骤，不做多余动作。
+1. rm -rf /tmp/repo && git clone --depth 1 <仓库URL> /tmp/repo
+2. export MAIL_PASSWORD="<邮箱授权码>"
+3. python3 /tmp/repo/tasks/<task_id>/remind.py
+4. 把脚本输出用中文简要汇报；数据源异常要如实说明，不要编造课表。
+```
+
 要点：
 - 提示词里**只有授权码是 Secret**，其余都是固定编排或可从 config 读。
 - 所有任务结果**都发邮件**，不依赖 WorkBuddy APP 推送（推送难用）。
@@ -101,7 +120,7 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 2. **邮箱授权码**——唯一 Secret，不入库；由你在指令里提供，写进定时任务提示词的 `export MAIL_PASSWORD="..."`。没有它定时任务发不出邮件。
 3. **任务名 + 时间**——任务名决定读哪个 `tasks/<任务>/config.json`；时间默认用索引里的 cron。
 
-### 4 个任务的默认 cron（来自上方索引）
+### 6 个任务的默认 cron（来自上方索引）
 
 | 任务目录 | 触发时间 | cron |
 |---|---|---|
@@ -109,6 +128,8 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 | `daily-duty` | 每天 22:00 | `0 0 22 * * *` |
 | `weekly-flow-stats` | 每周一 07:00 | `0 0 7 * * 1` |
 | `monthly-salary` | 每月 1 号 07:00 | `0 0 7 1 * *` |
+| `course-70k` | 每天 07:30 | `0 30 7 * * *` |
+| `course-shared` | 每天 22:30 | `0 30 22 * * *` |
 
 ### 创建前必查
 

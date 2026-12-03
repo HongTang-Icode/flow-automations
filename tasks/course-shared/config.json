@@ -1,0 +1,23 @@
+{
+  "task_id": "course-shared",
+  "name": "两人课表对比",
+  "script": "remind.py",
+  "schedule": "每天晚上 22:30",
+  "cron": "0 30 22 * * *",
+  "output": "文本块 + 邮件给红糖；晚上发，基准日自动切到明天",
+  "sources": ["70k", "红糖"],
+  "render": {
+    "base_offset": 1,
+    "days": 3,
+    "plan": {"0": "full", "1": "names", "2": "count"},
+    "show_time": true,
+    "show_shared": true
+  },
+  "env": {
+    "SENDER": "1746335040@qq.com",
+    "RECEIVER": "1746335040@qq.com",
+    "SMTP_HOST": "smtp.qq.com",
+    "SMTP_PORT": "465",
+    "SENDER_NAME": "课表对比提醒"
+  }
+}
