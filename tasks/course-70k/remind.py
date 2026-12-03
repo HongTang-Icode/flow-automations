@@ -28,11 +28,12 @@ def main():
     got = course.collect(uuids, window[0][0], window[-1][0])
     lines = []
     for day, level in window:
-        by_name = {names[u]: got["by_date"].get(day, {}).get(u, []) for u in uuids}
+        by_name = {names[u]: (None if u in got["errors"]
+                              else got["by_date"].get(day, {}).get(u, [])) for u in uuids}
         lines += course.render_day(day, today, by_name, level, R["show_time"])
 
     for u, err in got["errors"].items():
-        lines.insert(0, "课表数据源异常（%s）：%s" % (names[u], err))
+        lines.append("取数失败原因（%s）：%s" % (names[u], err))
 
     plain = "\n".join(lines)
     today_n = sum(len(v) for v in got["by_date"].get(today, {}).values())

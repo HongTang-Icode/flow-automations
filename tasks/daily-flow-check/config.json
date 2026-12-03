@@ -33,11 +33,7 @@
     "SENDER_NAME": "人流量上报缺班检查"
   },
   "rules": {
-    "shifts": ["2", "3", "4", "5", "6", "7"],
     "saturday_exempt": "4",
-    "tz": "Asia/Shanghai",
-    "check_days": ["today", "yesterday"],
-    "notify_unstaffed": true,
-    "note": "排班无人且未报人数 → 写『无人 缺少人数』提醒知情"
+    "note": "检查当天+前一天（脚本写死）；排班无人且未报人数 → 写『无人 缺少人数』"
   }
 }

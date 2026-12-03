@@ -29,15 +29,16 @@ def main():
     metas = {names[u]: c for u, c in got["_meta"].items()}
     lines = []
     for day, level in window:
-        by_name = {names[u]: got["by_date"].get(day, {}).get(u, []) for u in uuids}
+        by_name = {names[u]: (None if u in got["errors"]
+                              else got["by_date"].get(day, {}).get(u, [])) for u in uuids}
         lines += course.render_day(day, today, by_name, level, R["show_time"])
-        if R["show_shared"] and level == course.LEVEL_FULL:
+        if R["show_shared"] and level == course.LEVEL_FULL and not got["errors"]:
             shared = course.shared_slots(day, by_name, metas)
             if shared:
                 lines.append("  " + "；".join(shared))
 
     for u, err in got["errors"].items():
-        lines.insert(0, "课表数据源异常（%s）：%s" % (names[u], err))
+        lines.append("取数失败原因（%s）：%s" % (names[u], err))
 
     plain = "\n".join(lines)
     base_n = sum(len(v) for v in got["by_date"].get(base, {}).values())

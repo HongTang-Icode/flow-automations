@@ -21,9 +21,6 @@
     "SENDER_NAME": "次日值班提醒"
   },
   "rules": {
-    "tz": "Asia/Shanghai",
-    "target": "next_day",
-    "skip_unstaffed": true,
-    "note": "无人值班的班次直接略过，不写空"
+    "note": "无人值班的班次直接略过，不写空（脚本实现）"
   }
 }

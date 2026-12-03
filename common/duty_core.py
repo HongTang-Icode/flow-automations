@@ -10,7 +10,7 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-from common.mailer import send_mail
+from common.mailer import codeblock  # 通知类正文封装全局只此一份，工单脚本经 duty_core.codeblock 调用
 
 TZ8 = timezone(timedelta(hours=8))
 SHIFTS = ["2", "3", "4", "5", "6", "7"]
@@ -28,14 +28,6 @@ def load_input(path):
     """读取统一输入 JSON：{"flow_records":[...], "duty_csvs":{"000001":"...","t92mwl":"..."}}"""
     data = json.load(open(path, "r", encoding="utf-8"))
     return data.get("flow_records", []), data.get("duty_csvs", {})
-
-
-def codeblock(text):
-    """通知类邮件正文：只放一个 pre 代码块，全选即可整块复制到工作群。"""
-    return ('<div style="font-family:Arial,sans-serif;font-size:14px;">'
-            '<pre style="background:#f5f5f5;border:1px solid #ddd;padding:14px;border-radius:6px;'
-            'font-family:Consolas,Monaco,monospace;font-size:14px;line-height:1.9;'
-            'white-space:pre-wrap;margin:0;">' + text + '</pre></div>')
 
 
 def tbl(headers, rows, bold_last=False, small=False):
@@ -99,7 +91,9 @@ def _get_field(fvs, kw):
 
 
 def parse_flow(records):
-    """-> {日期字符串: {班次: [人数,...]}}"""
+    """-> {日期字符串: {班次: [人数]}}。
+    同一天同一班次重复提交取人数最高的一条；人数为空不建键（视为未报）。
+    """
     by = defaultdict(lambda: defaultdict(list))
     for rec in records:
         fvs = rec.get("field_values", [])
@@ -122,7 +116,11 @@ def parse_flow(records):
         if not d or not s:
             continue
         p = p_fv.get("number_value") if p_fv and p_fv.get("number_value") is not None else None
-        by[d][s].append(p)
+        if p is None:
+            continue
+        cur = by[d][s]
+        if not cur or p > cur[0]:
+            by[d][s] = [p]
     return by
 
 
@@ -146,8 +144,12 @@ def flow_range(by, start, end):
 _CIRCLE = {"②": "2", "③": "3", "④": "4", "⑤": "5", "⑥": "6", "⑦": "7"}
 
 
-def _parse_title(line):
-    """从 '智源书院（八周10/19-10/25）排班表' 提取 (周名, 结束日期)。"""
+def _parse_title(line, today=None):
+    """从 '智源书院（八周10/19-10/25）排班表' 提取 (周名, 结束日期)。
+
+    标题不含年份，取距 today 最近的合理年份：12 月读到 1 月 → 次年，
+    1 月读到 12 月 → 上年。只服务最近一两个月的排班，不依赖固定年份。
+    """
     m = re.search(r"（\s*(.+?)周\s*(.+?)）\s*排班表", line)
     if not m:
         return None
@@ -159,7 +161,17 @@ def _parse_title(line):
         e = re.search(r"(\d{1,2})[./](\d{1,2})", rng)
     if not e:
         return None
-    end = date(2026, int(e.group(1)), int(e.group(2)))
+    today = today or datetime.now(TZ8).date()
+    month, day = int(e.group(1)), int(e.group(2))
+    candidates = []
+    for y in (today.year - 1, today.year, today.year + 1):
+        try:
+            candidates.append(date(y, month, day))
+        except ValueError:
+            continue
+    if not candidates:
+        return None
+    end = min(candidates, key=lambda d: abs((d - today).days))
     return name, end
 
 
@@ -253,12 +265,13 @@ def salary_for_range(weeks, start, end):
     return rows, yue_by_week, yue_by_month
 
 
-def yue_text(yue_by_week, yue_by_month, week_order=None):
+def yue_text(yue_by_week, yue_by_month, week_order=None, total_label="月合计"):
+    """total_label 由调用方按统计区间给：月报传「月合计」，周报传「本周合计」。"""
     order = week_order or list(yue_by_week.keys())
     parts = ["%s：%s" % (w, "、".join("%s %d次" % (k, v) for k, v in yue_by_week[w].items()))
              for w in order if w in yue_by_week]
     total = "、".join("%s %d次" % (k, v) for k, v in yue_by_month.items()) if yue_by_month else "无"
-    return "按周：" + ("；".join(parts) if parts else "无") + "。月合计：" + total + "（仅统计次数，不计工资）"
+    return "按周：" + ("；".join(parts) if parts else "无") + "。%s：" % total_label + total + "（仅统计次数，不计工资）"
 
 
 def salary_table_html(rows):

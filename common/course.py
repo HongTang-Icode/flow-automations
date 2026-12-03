@@ -179,28 +179,34 @@ def _label(day, base_day):
 
 
 def render_day(day, today, by_name, level, show_time=True):
-    """渲染一天。by_name: {显示名: [课程...]}；today 是真实今天，用于今日/明日标签。"""
+    """渲染一天。by_name: {显示名: [课程...] 或 None（None=取数失败）}；
+    today 是真实今天，用于今日/明日标签。取数失败绝不渲染成「无课」。"""
     label = _label(day, today)
     head = "%s(%s)" % (label, WEEKCN[day.weekday()])
-    if not any(by_name.values()):
-        return ["%s无课" % label]
-    if level == LEVEL_COUNT:
-        parts = ["%s %d节" % (n, len(ls)) if ls else "%s 无课" % n
-                 for n, ls in by_name.items()]
-        return ["%s：%s" % (head, " / ".join(parts))]
-    lines = [head]
-    for name, lessons in by_name.items():
-        if not lessons:
-            lines.append("  %s 无课" % name)
-        elif level == LEVEL_NAMES:
-            lines.append("  %s：%s" % (name, "、".join(l["name"] for l in lessons)))
-        else:
-            lines.append("  %s %d节" % (name, len(lessons)))
-            for l in lessons:
-                lines.append("    %s-%s  %s%s" %
-                             (l["start"], l["end"], l["name"],
-                              ("  @" + l["location"]) if show_time and l["location"] else ""))
-    return lines
+    failed = [n for n, v in by_name.items() if v is None]
+    ok = {n: v for n, v in by_name.items() if v is not None}
+    if len(failed) == len(by_name):
+        return ["%s课表未取到（数据源异常）" % label]
+    if not any(ok.values()):
+        lines = ["%s无课" % label]
+    elif level == LEVEL_COUNT:
+        parts = ["%s %d节" % (n, len(v)) if v else "%s 无课" % n
+                 for n, v in ok.items()]
+        lines = ["%s：%s" % (head, " / ".join(parts))]
+    else:
+        lines = [head]
+        for name, lessons in ok.items():
+            if not lessons:
+                lines.append("  %s 无课" % name)
+            elif level == LEVEL_NAMES:
+                lines.append("  %s：%s" % (name, "、".join(l["name"] for l in lessons)))
+            else:
+                lines.append("  %s %d节" % (name, len(lessons)))
+                for l in lessons:
+                    lines.append("    %s-%s  %s%s" %
+                                 (l["start"], l["end"], l["name"],
+                                  ("  @" + l["location"]) if show_time and l["location"] else ""))
+    return lines + ["  %s 取数失败，无法判断有无课" % n for n in failed]
 
 
 def _norm_loc(loc):
@@ -213,10 +219,8 @@ def same_class(day, by_name, courses_by_name):
 
     返回 [{时段, 地点, 课程:[{人,课名}]}]；不同教室的同时有课不算。
 
-    【当前未启用】实测 70k/红糖 两份课表整学期 0 节同地点共课，
-    2026-12-03 起每日提醒接入只会输出「无同地点共课」，是噪音。
-    函数保留备用（换课表/换人/名单扩充后可能命中），shared_slots 暂不调用。
-    若启用，建议同时打开下面的 same = same_class(...) 与对应输出段。
+    备注：本学期 70k/红糖 两份课表没有同地点共课，用不到；
+    函数保留，换学期/换人后可能命中，不要删。
     """
     names = list(by_name.keys())
     if len(names) < 2:
@@ -245,11 +249,7 @@ def same_class(day, by_name, courses_by_name):
 
 
 def shared_slots(day, by_name, courses_by_name):
-    """两人时段对比：共同空闲。
-
-    同地点共课（same_class）当前 0 命中，输出「无同地点共课」没信息量，
-    已停用；same_class 函数本身保留，换课表后可在下方恢复调用。
-    """
+    """两人时段对比：共同空闲 + 同地点一起上课（有才输出）。"""
     names = list(by_name.keys())
     if len(names) < 2:
         return []
@@ -266,12 +266,10 @@ def shared_slots(day, by_name, courses_by_name):
             if not any(has.values()):
                 free.append(label)
     out = []
-    # 恢复共课提醒时取消注释：
-    # same = same_class(day, by_name, courses_by_name)
-    # for s in same:
-    #     out.append("一起上课：%s %s（%s）" %
-    #                (s["slots"], s["location"],
-    #                 " / ".join("%s:%s" % (c["name"], c["course"]) for c in s["courses"])))
+    for s in same_class(day, by_name, courses_by_name):
+        out.append("一起上课：%s %s（%s）" %
+                   (s["slots"], s["location"],
+                    " / ".join("%s:%s" % (c["name"], c["course"]) for c in s["courses"])))
     if free:
         out.append("共同空闲：" + "、".join(free))
     return out

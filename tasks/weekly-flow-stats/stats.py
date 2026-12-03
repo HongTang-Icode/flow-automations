@@ -47,13 +47,13 @@ def main():
     if avg < THRESHOLD:
         parts.append(duty_core.warn("本周日均 %.1f 人，低于 %d 人阈值。" % (avg, THRESHOLD)))
     parts.append(duty_core.h2("三、岳-标记统计（岳为单独的人，不计工资）"))
-    parts.append(duty_core.note(duty_core.yue_text(yw, ym)))
+    parts.append(duty_core.note(duty_core.yue_text(yw, ym, total_label="本周合计")))
 
     title = "%s~%s 周报" % (last_monday.strftime("%m.%d"), last_sunday.strftime("%m.%d"))
     html = duty_core.report_doc(title, parts)
     subject = "%s · 工资%d元 · 日均%.1f人" % (title, grand, avg)
     plain = "%s\n工资合计%d元（%d人）\n总人数%d，日均%.1f人\n岳-：%s" % (
-        title, grand, len(rows), total, avg, duty_core.yue_text(yw, ym))
+        title, grand, len(rows), total, avg, duty_core.yue_text(yw, ym, total_label="本周合计"))
     send_mail(subject, html, plain, ENV, ENV["SENDER_NAME"])
     print("已发送邮件")
     print("主题：" + subject)

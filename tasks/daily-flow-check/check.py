@@ -42,9 +42,7 @@ def build_plain(flow, weeks, days):
         for s in missing:
             sym = duty_core.SHIFT_SYM[s]
             who = duty_core.find_duty_cell(weeks, d, s)
-            if who and not who.startswith(duty_core.YUE_PREFIX):
-                lines.append("%s %s班 %s 未报人数" % (tag, sym, who))
-            elif who and who.startswith(duty_core.YUE_PREFIX):
+            if who:
                 lines.append("%s %s班 %s 未报人数" % (tag, sym, who))
             else:
                 lines.append("%s %s班 无人 缺少人数" % (tag, sym))

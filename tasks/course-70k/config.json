@@ -10,12 +10,11 @@
     "base_offset": 0,
     "days": 3,
     "plan": {"0": "full", "1": "names", "2": "count"},
-    "show_time": true,
-    "show_shared": false
+    "show_time": true
   },
   "env": {
     "SENDER": "1746335040@qq.com",
-    "RECEIVER": "REPLACE_WITH_70K_EMAIL",
+    "RECEIVER": "1463876805@qq.com",
     "SMTP_HOST": "smtp.qq.com",
     "SMTP_PORT": "465",
     "SENDER_NAME": "70k 课表提醒"

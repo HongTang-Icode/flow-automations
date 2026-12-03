@@ -32,10 +32,8 @@
     "SENDER_NAME": "周人流量与工资统计"
   },
   "rules": {
-    "tz": "Asia/Shanghai",
-    "period": "last_week",
     "daily_avg_threshold": 130,
     "avg_basis": "calendar",
-    "note": "avg_basis=calendar 按7个自然日算日均；改 data 则按有数据天"
+    "note": "统计上周（脚本写死）；avg_basis=calendar 按7个自然日算日均；改 data 则按有数据天"
   }
 }

@@ -32,9 +32,7 @@
     "SENDER_NAME": "月人流量与工资统计"
   },
   "rules": {
-    "tz": "Asia/Shanghai",
-    "period": "last_month",
     "daily_avg_threshold": 130,
-    "note": "人流量横向长表（时段为行、日期为列）；岳-按周分解+月合计不计工资"
+    "note": "统计上月（脚本写死）；人流量横向长表（时段为行、日期为列）；岳-按周分解+月合计不计工资"
   }
 }
