@@ -212,6 +212,11 @@ def same_class(day, by_name, courses_by_name):
     """真·一起上课：两人同日、节次重叠、地点相同、周次有交集。
 
     返回 [{时段, 地点, 课程:[{人,课名}]}]；不同教室的同时有课不算。
+
+    【当前未启用】实测 70k/红糖 两份课表整学期 0 节同地点共课，
+    2026-12-03 起每日提醒接入只会输出「无同地点共课」，是噪音。
+    函数保留备用（换课表/换人/名单扩充后可能命中），shared_slots 暂不调用。
+    若启用，建议同时打开下面的 same = same_class(...) 与对应输出段。
     """
     names = list(by_name.keys())
     if len(names) < 2:
@@ -240,7 +245,11 @@ def same_class(day, by_name, courses_by_name):
 
 
 def shared_slots(day, by_name, courses_by_name):
-    """两人时段对比：共同空闲 + 同地点一起上课。"""
+    """两人时段对比：共同空闲。
+
+    同地点共课（same_class）当前 0 命中，输出「无同地点共课」没信息量，
+    已停用；same_class 函数本身保留，换课表后可在下方恢复调用。
+    """
     names = list(by_name.keys())
     if len(names) < 2:
         return []
@@ -257,14 +266,12 @@ def shared_slots(day, by_name, courses_by_name):
             if not any(has.values()):
                 free.append(label)
     out = []
-    same = same_class(day, by_name, courses_by_name)
-    if same:
-        for s in same:
-            out.append("一起上课：%s %s（%s）" %
-                       (s["slots"], s["location"],
-                        " / ".join("%s:%s" % (c["name"], c["course"]) for c in s["courses"])))
-    else:
-        out.append("无同地点共课")
+    # 恢复共课提醒时取消注释：
+    # same = same_class(day, by_name, courses_by_name)
+    # for s in same:
+    #     out.append("一起上课：%s %s（%s）" %
+    #                (s["slots"], s["location"],
+    #                 " / ".join("%s:%s" % (c["name"], c["course"]) for c in s["courses"])))
     if free:
         out.append("共同空闲：" + "、".join(free))
     return out
