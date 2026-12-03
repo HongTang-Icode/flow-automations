@@ -9,8 +9,8 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 .
 ├── README.md                     # 本文件：任务索引 + 维护说明
 ├── common/
-│   ├── mailer.py                 # 发邮件封装（从环境变量读 Secret，统一 Sender/Subject）
-│   └── core.py                   # 核心解析：人流量/排班表/工资/时段汇总/岳-/正文渲染
+│   ├── mailer.py                 # 跨域通用：发邮件封装（从环境变量读 Secret，统一 Sender/Subject）
+│   └── duty_core.py              # 工单域共享：人流量/排班/工资解析 + 邮件正文渲染
 ├── secrets.example.json          # Secret 占位符模板（真实值永不入库）
 ├── tests/
 │   └── sample_records.json       # 测试用记录样本
@@ -23,6 +23,8 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
     ├── weekly-flow-stats/        # 周人流量与工资统计
     └── monthly-salary/           # 月人流量与工资统计
 ```
+
+> `common/` 约定：只放跨任务复用的代码。全局通用能力（发邮件等）直接平铺，`duty_core.py` 是工单域专用，只服务 `tasks/` 下这 4 个任务。以后新增其他领域的共享模块（如课表）平级放进来、在注释里标清领域，不要塞进 `duty_core.py`。
 
 ## 任务索引（4 个，均已实装）
 

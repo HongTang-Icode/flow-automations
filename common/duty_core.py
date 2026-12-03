@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """核心解析与渲染：人流量、排班表、工资、时段汇总、岳-统计、邮件正文。
-所有任务脚本共用；Secret 不在此文件，由 common.mailer 从环境变量读取。
+工单域 4 个任务共用；Secret 不在此文件，由 common.mailer 从环境变量读取。
 """
 import re, os, sys, json
 from datetime import datetime, timedelta, timezone, date

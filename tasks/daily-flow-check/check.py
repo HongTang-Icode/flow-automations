@@ -12,26 +12,26 @@ from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-from common import core
+from common import duty_core
 from common.mailer import send_mail
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json"), "r", encoding="utf-8"))
 ENV = CFG["env"]
-SAT_EXEMPT = CFG["rules"].get("saturday_exempt", core.SAT_EXEMPT)
+SAT_EXEMPT = CFG["rules"].get("saturday_exempt", duty_core.SAT_EXEMPT)
 
 
 def required_shifts(d):
     if d.weekday() == 5:
-        return [s for s in core.SHIFTS if s != SAT_EXEMPT]
-    return list(core.SHIFTS)
+        return [s for s in duty_core.SHIFTS if s != SAT_EXEMPT]
+    return list(duty_core.SHIFTS)
 
 
 def build_plain(flow, weeks, days):
     lines = ["人流量上报缺班（%s 检查）" % days[0].isoformat()]
     has_issue = False
     for d in days:
-        tag = "%s(%s)" % (d.strftime("%m-%d"), core.WEEKCN[d.weekday()])
+        tag = "%s(%s)" % (d.strftime("%m-%d"), duty_core.WEEKCN[d.weekday()])
         by = flow.get(d.isoformat(), {})
         need = required_shifts(d)
         missing = [s for s in need if s not in by]
@@ -40,11 +40,11 @@ def build_plain(flow, weeks, days):
             continue
         has_issue = True
         for s in missing:
-            sym = core.SHIFT_SYM[s]
-            who = core.find_duty_cell(weeks, d, s)
-            if who and not who.startswith(core.YUE_PREFIX):
+            sym = duty_core.SHIFT_SYM[s]
+            who = duty_core.find_duty_cell(weeks, d, s)
+            if who and not who.startswith(duty_core.YUE_PREFIX):
                 lines.append("%s %s班 %s 未报人数" % (tag, sym, who))
-            elif who and who.startswith(core.YUE_PREFIX):
+            elif who and who.startswith(duty_core.YUE_PREFIX):
                 lines.append("%s %s班 %s 未报人数" % (tag, sym, who))
             else:
                 lines.append("%s %s班 无人 缺少人数" % (tag, sym))
@@ -54,17 +54,17 @@ def build_plain(flow, weeks, days):
 def main():
     if len(sys.argv) < 2:
         print("用法: check.py <input.json>", file=sys.stderr); sys.exit(2)
-    records, duty_csvs = core.load_input(sys.argv[1])
-    flow = core.parse_flow(records)
-    weeks = core.parse_duty_csvs(duty_csvs)
-    today = datetime.now(core.TZ8).date()
+    records, duty_csvs = duty_core.load_input(sys.argv[1])
+    flow = duty_core.parse_flow(records)
+    weeks = duty_core.parse_duty_csvs(duty_csvs)
+    today = datetime.now(duty_core.TZ8).date()
     days = [today, today - timedelta(days=1)]
     plain, has_issue = build_plain(flow, weeks, days)
 
     # 摘要取所有"缺/无人"行；全齐时摘要为"无缺班"
     issue_lines = [l for l in plain.splitlines()[1:] if ("未报" in l or "无人" in l)]
     subject = "；".join(issue_lines) if issue_lines else "人流量上报 无缺班"
-    send_mail(subject, core.codeblock(plain), plain, ENV, ENV["SENDER_NAME"])
+    send_mail(subject, duty_core.codeblock(plain), plain, ENV, ENV["SENDER_NAME"])
     print("已发送邮件")
     print("发件人：" + ENV["SENDER_NAME"] + " <" + ENV["SENDER"] + ">")
     print("主题：" + subject)
