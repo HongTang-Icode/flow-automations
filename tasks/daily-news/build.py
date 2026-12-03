@@ -39,6 +39,15 @@ def _weather(today):
     return index, errors
 
 
+def _primary():
+    """当前所在地点：config.weather.advice_index 决定谁出洗晒建议和预警。"""
+    locs = CFG["weather"]["locations"]
+    idx = int(CFG["weather"].get("advice_index", 0))
+    if not 0 <= idx < len(locs):
+        raise ValueError("advice_index 越界：%s，地点共 %d 个" % (idx, len(locs)))
+    return locs[idx]
+
+
 def _row(index, key, day):
     return index.get(key, {}).get(day.isoformat())
 
@@ -97,26 +106,26 @@ def _bedtime(start):
 def _evening(today, dry_run=False):
     base = today + dt.timedelta(days=1)
     index, werrors = _weather(today)
-    school = next(l for l in CFG["weather"]["locations"] if l.get("advice"))
-    today_row = _row(index, school["key"], today)
+    primary = _primary()
+    today_row = _row(index, primary["key"], today)
 
-    weather_lines, school_advices = [], []
+    weather_lines, primary_advices = [], []
     for i in range(3):
         day = base + dt.timedelta(days=i)
-        row = _row(index, school["key"], day)
+        row = _row(index, primary["key"], day)
         label = _named_day(i + 1)
         if not row:
             weather_lines.append("%s 天气取数失败" % label)
             continue
         adv = weather.advise(row, today_row)
-        school_advices.append((label, row, adv))
+        primary_advices.append((label, row, adv))
         weather_lines.append("%s %s" % (label, weather.brief(row)))
         weather_lines.append("  晒被：%s ｜ 洗衣：%s" % (adv["dry"], adv["wash"]))
         weather_lines.append("  穿衣：%s ｜ 带伞：%s" % (adv["clothing"], adv["umbrella"]))
 
     other_lines = []
     for loc in CFG["weather"]["locations"]:
-        if loc.get("advice"):
+        if loc["key"] == primary["key"]:
             continue
         parts = []
         for i in (0, 1):
@@ -135,22 +144,22 @@ def _evening(today, dry_run=False):
         todo.append("明日课表取数失败，无法判断是否有早课")
     else:
         todo.append("明日无课，可以睡晚一点")
-    if school_advices:
-        _, row0, adv0 = school_advices[0]
+    if primary_advices:
+        _, row0, adv0 = primary_advices[0]
         if "不适合" in adv0["wash"] or "暂缓" in adv0["wash"]:
             todo.append("明日有雨，今晚别洗衣服；阳台衣物记得收")
         elif "适合" in adv0["wash"]:
             todo.append("明天适合晾晒，今晚可先洗衣")
         if adv0["umbrella"] == "带伞":
             todo.append("伞放门口")
-        if any("降温" in a["clothing"] for _, _, a in school_advices):
+        if any("降温" in a["clothing"] for _, _, a in primary_advices):
             todo.append("接下来有降温，厚外套提前拿出")
 
     alerts = []
-    for label, row, adv in school_advices:
+    for label, row, adv in primary_advices:
         alerts += ["%s %s" % (label, x) for x in adv["alerts"]]
     for key, err in werrors.items():
-        if key == school["key"]:
+        if key == primary["key"]:
             alerts.append("天气取数失败：%s" % err)
         else:
             name = next(l["name"] for l in CFG["weather"]["locations"] if l["key"] == key)
@@ -159,13 +168,13 @@ def _evening(today, dry_run=False):
         alerts.append("课表取数失败（%s）：%s" % (
             next(s["name"] for s in SOURCES if s["uuid"] == uuid), err))
     sections = [
-        ("明日天气｜%s" % school["name"], weather_lines),
+        ("明日天气｜%s" % primary["name"], weather_lines),
         ("其他地点", other_lines),
         ("明日课表", clines),
         ("今晚可做", todo),
     ]
     if alerts:
-        sections.append(("预警｜%s" % school["name"], alerts))
+        sections.append(("预警｜%s" % primary["name"], alerts))
     first_txt = tomorrow_lessons[0][1]["start"] if tomorrow_lessons else "无早课"
     subject = "【明日预告】%s %s · %s" % (
         base.strftime("%m-%d"), course.WEEKCN[base.weekday()], first_txt)
@@ -176,8 +185,8 @@ def _evening(today, dry_run=False):
 
 def _morning(today, dry_run=False):
     index, werrors = _weather(today)
-    school = next(l for l in CFG["weather"]["locations"] if l.get("advice"))
-    row = _row(index, school["key"], today)
+    primary = _primary()
+    row = _row(index, primary["key"], today)
     _, info = _course_lines(today, "morning")
 
     if row:
@@ -201,7 +210,7 @@ def _morning(today, dry_run=False):
 
     others = []
     for loc in CFG["weather"]["locations"]:
-        if loc.get("advice"):
+        if loc["key"] == primary["key"]:
             continue
         r2 = _row(index, loc["key"], today)
         others.append("%s %s" % (loc["name"], _brief(r2) if r2 else "取数失败"))
@@ -210,21 +219,21 @@ def _morning(today, dry_run=False):
     if row:
         alerts += weather.advise(row)["alerts"]
     for key in werrors:
-        if key == school["key"]:
+        if key == primary["key"]:
             alerts.append("天气取数失败")
         else:
             name = next(l["name"] for l in CFG["weather"]["locations"] if l["key"] == key)
             alerts.append("%s 天气取数失败" % name)
 
     sections = [
-        ("今日天气｜%s" % school["name"], weather_lines),
+        ("今日天气｜%s" % primary["name"], weather_lines),
         ("我的课表", _source_day_lines(info, today, SOURCES[0])),
         ("70k 课表", _source_day_lines(info, today, SOURCES[1])),
         ("明日预告", next_lines),
         ("其他地点", others),
     ]
     if alerts:
-        sections.append(("预警｜%s" % school["name"], alerts))
+        sections.append(("预警｜%s" % primary["name"], alerts))
     count = (len(info["by_date"].get(today, {}).get(SOURCES[0]["uuid"], []))
              if not info["errors"] else "?")
     subject = "【今日速报】%s %s · %s节" % (

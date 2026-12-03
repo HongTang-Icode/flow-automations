@@ -32,27 +32,25 @@
     "api": "https://api.open-meteo.com/v1/forecast",
     "timezone": "Asia/Shanghai",
     "forecast_days": 5,
+    "advice_index": 0,
     "locations": [
       {
         "key": "school",
         "name": "武汉生物工程学院（新洲）",
         "lat": 30.7173624,
-        "lon": 114.5198287,
-        "advice": true
+        "lon": 114.5198287
       },
       {
         "key": "gudian",
         "name": "硚口区古田二路",
         "lat": 30.60126,
-        "lon": 114.197939,
-        "advice": false
+        "lon": 114.197939
       },
       {
         "key": "makou",
         "name": "汉川市马口镇",
         "lat": 30.56649,
-        "lon": 113.82544,
-        "advice": false
+        "lon": 113.82544
       }
     ]
   },
