@@ -1,0 +1,66 @@
+{
+  "task_id": "daily-news",
+  "name": "个人日报（晚间预告 + 早间速报）",
+  "script": "build.py",
+  "schedule": {
+    "evening": "每天 21:30",
+    "morning": "每天 06:50"
+  },
+  "cron": {
+    "evening": "0 30 21 * * *",
+    "morning": "0 50 6 * * *"
+  },
+  "output": "两封邮件都发给红糖本人；晚间明日预告，早间今日速报",
+  "sources": ["红糖", "70k"],
+  "render": {
+    "evening": {
+      "base_offset": 1,
+      "days": 3,
+      "plan": {"0": "full", "1": "names", "2": "count"},
+      "show_time": true,
+      "show_shared": true
+    },
+    "morning": {
+      "base_offset": 0,
+      "days": 2,
+      "plan": {"0": "full", "1": "count"},
+      "show_time": true,
+      "show_shared": false
+    }
+  },
+  "weather": {
+    "api": "https://api.open-meteo.com/v1/forecast",
+    "timezone": "Asia/Shanghai",
+    "forecast_days": 5,
+    "locations": [
+      {
+        "key": "school",
+        "name": "武汉生物工程学院（新洲）",
+        "lat": 30.7173624,
+        "lon": 114.5198287,
+        "advice": true
+      },
+      {
+        "key": "gudian",
+        "name": "硚口区古田二路",
+        "lat": 30.60126,
+        "lon": 114.197939,
+        "advice": false
+      },
+      {
+        "key": "makou",
+        "name": "汉川市马口镇",
+        "lat": 30.56649,
+        "lon": 113.82544,
+        "advice": false
+      }
+    ]
+  },
+  "env": {
+    "SENDER": "1746335040@qq.com",
+    "RECEIVER": "1746335040@qq.com",
+    "SMTP_HOST": "smtp.qq.com",
+    "SMTP_PORT": "465",
+    "SENDER_NAME": "红糖日报"
+  }
+}

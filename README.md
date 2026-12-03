@@ -12,6 +12,7 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
 │   ├── mailer.py                 # 跨域通用：发邮件 + codeblock 正文封装（唯一一份）
 │   ├── duty_core.py              # 工单域共享：人流量/排班/工资解析 + 从 mailer 重导出 codeblock
 │   ├── course.py                 # 课程域共享：超星拉取 + 标准化 + 按距离分级渲染
+│   ├── weather.py                # 天气域共享：Open-Meteo 拉取 + 洗晒/洗衣/穿衣建议
 │   └── course_sources.json       # 课表 uuid + 显示名（每学期只改这里）
 ├── secrets.example.json          # Secret 占位符模板（真实值永不入库）
 └── tasks/
@@ -23,7 +24,8 @@ Secret（邮箱授权码）只写在各条定时任务的提示词里，运行�
     ├── weekly-flow-stats/        # 周人流量与工资统计
     ├── monthly-salary/           # 月人流量与工资统计
     ├── course-70k/               # 70k 单人课表（早发：今日详细/明日课程名/后日节数）
-    └── course-shared/            # 两人课表对比（晚发：明日详细 + 共同空闲）
+    ├── course-shared/            # 两人课表对比（不建定时任务，并入日报）
+    └── daily-news/               # 个人日报：21:30 明日预告 + 06:50 今日速报
 ```
 
 > `common/` 约定：只放跨任务复用的代码。全局通用能力（发邮件等）直接平铺；`duty_core.py` 只服务工单域 4 个任务，`course.py` 只服务课程域任务。新增其他领域模块平级放进来、在注释里标清领域，不要塞进别人的文件。
@@ -41,9 +43,11 @@ lines, info = course.build_lines(sources, base_offset=1, days=3)  # 晚上发，
 # 把 lines 插进日报正文的课表段，和日报其他板块一起发
 ```
 
-`tasks/course-shared/remind.py` 就是这条调用的独立示例（自带 config + 发邮件）；但**它不建云端定时任务**，两人对比并入日报。`course-70k` 仍独立每天 07:30 发给 70k。
+`tasks/course-shared/remind.py` 就是这条调用的独立示例（自带 config + 发邮件）；但**它不建云端定时任务**，两人对比并入 `daily-news`。`course-70k` 仍独立每天 07:30 发给 70k。
 
-## 任务索引（6 个入口实装；云端建 5 条定时任务，course-shared 并入日报）
+**个人日报**（`tasks/daily-news`）：晚间 21:30 发「明日预告」（明日/后日/大后日天气 + 洗晒建议 + 明日两人课表 + 今晚可做 + 预警），早间 06:50 发「今日速报」（分短行卡片：天气、我的课表一节课一行、70k 课表、明日预告、另外两地、预警（有才输出），扫读优先）。天气走 `common/weather.py`（Open-Meteo 免费接口），三个地点只有武汉生物工程学院给建议并计算预警（预警标题写明地点），古田二路/汉川马口只报天气。两封都发给红糖本人。新闻模块首版留空，待信源清单确定后接入；待办/截止日暂无数据源，不编造。定时任务每次都是全新环境 clone，不做跨次运行结果对比，也不写状态快照文件。
+
+## 任务索引（7 个入口实装；云端建 7 条定时任务，course-shared 不建）
 
 | 任务目录 | 用途 | 触发时间 | cron | 输出 |
 |---|---|---|---|---|
@@ -52,7 +56,9 @@ lines, info = course.build_lines(sources, base_offset=1, days=3)  # 晚上发，
 | `weekly-flow-stats` | 上周工资 + 人流量，日均<130 警告 | 每周一 07:00 | `0 0 7 * * 1` | Excel 友好表格 + 邮件 |
 | `monthly-salary` | 上月工资 + 人流量，日均<130 警告 | 每月 1 号 07:00 | `0 0 7 1 * *` | Excel 友好表格 + 邮件 |
 | `course-70k` | 70k 单人课表 | 每天 07:30 | `0 30 7 * * *` | 今日带时间 / 明日课程名 / 后日节数 + 邮件 |
-| `course-shared` | 两人课表对比（共同空闲；同地点共课本学期 0 命中）——**不建独立定时任务，作为日报的一段复用** | 无（并入日报） | — | 由日报决定 |
+| `course-shared` | 两人课表对比（共同空闲；同地点共课本学期 0 命中）——**不建独立定时任务，作为日报的一段复用** | 无（并入日报） | — | 由 `daily-news` 决定 |
+| `daily-news` | 个人日报晚间版：明日天气+洗晒建议、明日课表、今晚可做、预警 | 每天 21:30 | `0 30 21 * * *` | 邮件给红糖 |
+| `daily-news` | 个人日报早间版：今日天气/课表、明日预告、另外两地天气、预警（有才输出） | 每天 06:50 | `0 50 6 * * *` | 邮件给红糖 |
 
 ## 数据源（两套，各自独立，不可混用）
 
@@ -100,6 +106,18 @@ lines, info = course.build_lines(sources, base_offset=1, days=3)  # 晚上发，
 4. 把脚本输出用中文简要汇报；数据源异常要如实说明，不要编造课表。
 ```
 
+### 个人日报提示词模板（`daily-news`）
+
+同一脚本两个模式，靠 `--mode` 区分；天气和课表都自己请求公开接口，不需要 MCP：
+
+```
+【定时任务：daily-news-<evening|morning>】全新会话执行，严格按步骤，不做多余动作。
+1. rm -rf /tmp/repo && git clone --depth 1 <仓库URL> /tmp/repo
+2. export MAIL_PASSWORD="<邮箱授权码>"
+3. python3 /tmp/repo/tasks/daily-news/build.py --mode <evening|morning>
+4. 把脚本输出用中文简要汇报；天气/课表取数异常要如实说明，不要编造数据。
+```
+
 要点：
 - 提示词里**只有授权码是 Secret**，其余都是固定编排或可从 config 读。
 - 所有任务结果**都发邮件**，不依赖 WorkBuddy APP 推送（推送难用）。
@@ -129,7 +147,7 @@ lines, info = course.build_lines(sources, base_offset=1, days=3)  # 晚上发，
 2. **邮箱授权码**——唯一 Secret，不入库；由你在指令里提供，写进定时任务提示词的 `export MAIL_PASSWORD="..."`。没有它定时任务发不出邮件。
 3. **任务名 + 时间**——任务名决定读哪个 `tasks/<任务>/config.json`；时间默认用索引里的 cron。
 
-### 6 个任务的默认 cron（来自上方索引）
+### 7 个定时任务的默认 cron（来自上方索引；course-shared 不建）
 
 | 任务目录 | 触发时间 | cron |
 |---|---|---|
@@ -139,6 +157,8 @@ lines, info = course.build_lines(sources, base_offset=1, days=3)  # 晚上发，
 | `monthly-salary` | 每月 1 号 07:00 | `0 0 7 1 * *` |
 | `course-70k` | 每天 07:30 | `0 30 7 * * *` |
 | `course-shared` | 无（并入日报，脚本保留但云端不建任务） | — |
+| `daily-news` | 每天 21:30 | `0 30 21 * * *` |
+| `daily-news` | 每天 06:50 | `0 50 6 * * *` |
 
 ### 创建前必查
 
